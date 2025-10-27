@@ -17,7 +17,7 @@
     "@melodiy/api": "workspace:*",
     "@melodiy/types": "workspace:*",
     "@tanstack/react-query": "^5.71.3",
-    "@tanstack/react-router": "^1.114.33",
+    "@tanstack/react-router": "^1.133.32",
     "@tanstack/router-plugin": "^1.114.33",
     "axios": "^1.8.2",
     "react": "^19.1.0",
