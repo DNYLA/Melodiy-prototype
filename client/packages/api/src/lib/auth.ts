@@ -5,63 +5,239 @@ import srp from 'secure-remote-password/client';
 import { pbkdf2 } from 'browser-crypto';
 import * as openpgp from 'openpgp';
 
+// ============================================================================
+// Constants & Configuration
+// ============================================================================
+
 const PASSWORD_HASH_SETTINGS = {
   iterations: 500000,
   hashAlgorithm: 'sha512',
   keyLength: 32,
-};
+} as const;
 
+const KEY_DERIVATION_PURPOSES = {
+  SRP: 'srp-authentication',
+  AES: 'aes-key-encryption',
+  PGP: 'pgp-key-protection',
+} as const;
+
+// ============================================================================
+// Type Definitions
+// ============================================================================
+
+interface EncryptedKeyDetails {
+  encryptedKey: string;
+  iv: string;
+}
+
+// ============================================================================
+// Public API Functions
+// ============================================================================
+
+/**
+ * Registers a new user with SRP authentication and generates encryption keys
+ * @param username - The username to register
+ * @param password - The user's password (never sent to server)
+ * @param setup - Whether this is initial setup
+ * @returns The newly created user
+ */
 export async function registerUser(
   username: string,
   password: string,
   setup: boolean
 ): Promise<User> {
+  // Generate SRP salt
   const salt = srp.generateSalt();
 
-  const derivedKeyPassword = await pbkdf2Async(password, salt);
-  //I think i can hash this all together inside derviedKeyPassword if i pass in password:username as one formatted string but im not too sure so will re-hash using built in derivePrivateKey as well
+  // Derive the master key from password using PBKDF2
+  const masterKey = await deriveKey(password, salt, KEY_DERIVATION_PURPOSES.SRP);
+
+  // Create SRP verifier (server will store this, not the password)
   const srpPrivateKey = srp.derivePrivateKey(
     salt,
     username.toLowerCase(),
-    derivedKeyPassword
+    masterKey
   );
   const verifier = srp.deriveVerifier(srpPrivateKey);
+
+  // Register user with server
   const user = await callRegistration(username, salt, verifier, setup);
 
-  const { privateKey, publicKey } = await openpgp.generateKey({
-    type: 'rsa', // Type of the key
-    rsaBits: 4096, // RSA key size (defaults to 4096 bits)
-    userIDs: [{ name: user.username }], // you can pass multiple user IDs
-    passphrase: derivedKeyPassword, // protects the private key
-  });
-
-  // I don't think this is needed at all but not sure if using the same derived key for everything is smart (doesn't take much to re-gen a key so might as well?)
-  const aesPassword = await pbkdf2Async(derivedKeyPassword, salt);
-
-  const encryptedPrivateKeyDetails = await encryptPrivateKey(
-    privateKey,
-    aesPassword
+  // Generate PGP key pair for end-to-end encryption
+  const { privateKey, publicKey } = await generatePGPKeyPair(
+    username,
+    masterKey
   );
 
-  if (encryptedPrivateKeyDetails.encryptedKey == null)
+  // Derive AES key for encrypting the PGP private key
+  const aesKey = await deriveKey(password, salt, KEY_DERIVATION_PURPOSES.AES);
+
+  // Encrypt the PGP private key with AES-GCM
+  const encryptedPrivateKeyDetails = await encryptPrivateKey(
+    privateKey,
+    aesKey
+  );
+
+  if (!encryptedPrivateKeyDetails.encryptedKey) {
     throw new Error(
       'Unable to create encryption key, please contact an administrator'
     );
+  }
 
-  const createdKey = await callCreateKey(
+  // Store encrypted keys on server
+  const keyCreated = await callCreateKey(
     publicKey,
     encryptedPrivateKeyDetails.encryptedKey,
     encryptedPrivateKeyDetails.iv
   );
 
-  if (!createdKey)
+  if (!keyCreated) {
     throw new Error(
       'Unable to create encryption key, please contact an administrator'
     );
+  }
 
   return user;
 }
 
+/**
+ * Authenticates a user using SRP protocol
+ * @param username - The username to authenticate
+ * @param password - The user's password (never sent to server)
+ * @returns The authenticated user and their decrypted keys
+ */
+export async function login(
+  username: string,
+  password: string
+): Promise<{ user: User; keys: UserKey[] }> {
+  // Step 1: Request authentication info from server
+  const { data: authInfo } = await AXIOS.post<AuthInfo>('/auth/info', {
+    username,
+  });
+
+  // Step 2: Generate client ephemeral key pair
+  const clientEphemeral = srp.generateEphemeral();
+
+  // Step 3: Derive keys from password
+  const masterKey = await deriveKey(
+    password,
+    authInfo.salt,
+    KEY_DERIVATION_PURPOSES.SRP
+  );
+
+  // Step 4: Derive SRP private key
+  const privateKey = srp.derivePrivateKey(
+    authInfo.salt,
+    username.toLowerCase(),
+    masterKey
+  );
+
+  // Step 5: Derive client session and proof
+  const clientSession = srp.deriveSession(
+    clientEphemeral.secret,
+    authInfo.serverEphemeral,
+    authInfo.salt,
+    username.toLowerCase(),
+    privateKey
+  );
+
+  // Step 6: Send proof to server and get authentication result
+  const { data: authResponse } = await AXIOS.post<AuthResult>('/auth/', {
+    username,
+    clientEphemeral: clientEphemeral.public,
+    clientProof: clientSession.proof,
+    srpSession: authInfo.srpSession,
+  });
+
+  // Step 7: CRITICAL - Verify server's proof (mutual authentication)
+  try {
+    srp.verifySession(
+      clientEphemeral.public,
+      clientSession,
+      authResponse.serverProof
+    );
+  } catch (error) {
+    throw new Error(
+      'Server authentication failed - potential man-in-the-middle attack detected'
+    );
+  }
+
+  // Step 8: Set access token
+  setAccessToken(authResponse.accessToken);
+
+  // Step 9: Retrieve and decrypt user's encryption keys
+  const aesKey = await deriveKey(
+    password,
+    authInfo.salt,
+    KEY_DERIVATION_PURPOSES.AES
+  );
+  const keys = await getKeys(masterKey, aesKey);
+
+  return { user: authResponse.user, keys };
+}
+
+/**
+ * Retrieves and decrypts user's encryption keys
+ * @param pgpPassphrase - Passphrase for PGP private key
+ * @param aesKey - AES key for decrypting the stored private key
+ * @returns Array of decrypted user keys
+ */
+export async function getKeys(
+  pgpPassphrase: string,
+  aesKey: string
+): Promise<UserKey[]> {
+  const { data: keys } = await AXIOS.get<UserKey[]>('/auth/keys');
+
+  if (!keys || keys.length === 0) {
+    return [];
+  }
+
+  const decryptedKeys: UserKey[] = [];
+
+  for (const key of keys) {
+    try {
+      // Decrypt the AES-encrypted PGP private key
+      const privateKeyArmored = await decryptPrivateKey(
+        key.privateKey,
+        key.salt,
+        aesKey
+      );
+
+      if (!privateKeyArmored) {
+        console.error('Failed to decrypt private key');
+        continue;
+      }
+
+      // Decrypt the PGP private key with the passphrase
+      const privateKey = await openpgp.decryptKey({
+        privateKey: await openpgp.readPrivateKey({
+          armoredKey: privateKeyArmored,
+        }),
+        passphrase: pgpPassphrase,
+      });
+
+      decryptedKeys.push({
+        ...key,
+        privateKey: '', // Clear encrypted data
+        salt: '', // Clear salt
+        privateKeyDecoded: privateKey,
+      });
+    } catch (error) {
+      console.error('Error decrypting key:', error);
+      // Continue with other keys instead of failing completely
+    }
+  }
+
+  return decryptedKeys;
+}
+
+// ============================================================================
+// Private Helper Functions
+// ============================================================================
+
+/**
+ * Calls the registration endpoint
+ */
 async function callRegistration(
   username: string,
   salt: string,
@@ -79,156 +255,65 @@ async function callRegistration(
   return data.user;
 }
 
+/**
+ * Calls the create key endpoint
+ */
 async function callCreateKey(
   publicKey: string,
   privateKey: string,
   iv: string
 ): Promise<boolean> {
-  const { status } = await AXIOS.post('/auth/key/', {
-    publicKey,
-    privateKey,
-    salt: iv,
-  });
-
-  return status === 200;
-}
-
-export async function login(
-  username: string,
-  password: string
-): Promise<{ user: User; keys: UserKey[] }> {
-  const { data: authInfo } = await AXIOS.post<AuthInfo>('/auth/info', {
-    username,
-  });
-
-  const clientEphemeral = srp.generateEphemeral();
-  const derivedKeyPassword = await pbkdf2Async(password, authInfo.salt);
-  const privateKey = srp.derivePrivateKey(
-    authInfo.salt,
-    username.toLowerCase(),
-    derivedKeyPassword
-  );
-  const clientSession = srp.deriveSession(
-    clientEphemeral.secret,
-    authInfo.serverEphemeral,
-    authInfo.salt,
-    username.toLowerCase(),
-    privateKey
-  );
-
-  const { data: authResponse } = await AXIOS.post<AuthResult>('/auth/', {
-    username,
-    clientEphemeral: clientEphemeral.public,
-    clientProof: clientSession.proof,
-    srpSession: authInfo.srpSession,
-  });
-
-  setAccessToken(authResponse.accessToken);
-  const keys = await getKeys(derivedKeyPassword, authInfo.salt);
-
-  return { user: authResponse.user, keys };
-}
-
-export async function getKeys(
-  derivedKey: string,
-  salt: string
-): Promise<UserKey[]> {
-  const { data: keys } = await AXIOS.get<UserKey[]>('/auth/keys');
-  if (keys == null || keys.length == 0) return [];
-
-  const aesPassword = await pbkdf2Async(derivedKey, salt);
-
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i];
-    const privateKeyEncrypted = await decryptPrivateKey(
-      key.privateKey,
-      key.salt,
-      aesPassword
-    );
-    const privateKey = await openpgp.decryptKey({
-      privateKey: await openpgp.readPrivateKey({
-        armoredKey: privateKeyEncrypted,
-      }),
-      passphrase: derivedKey,
+  try {
+    const { status } = await AXIOS.post('/auth/key/', {
+      publicKey,
+      privateKey,
+      salt: iv,
     });
-    key.privateKey = '';
-    key.salt = '';
-    key.privateKeyDecoded = privateKey;
-    keys[i] = key;
-  }
 
-  return keys;
-}
-
-async function encryptPrivateKey(privateKey: string, derivedKey: string) {
-  try {
-    const textEncoder = new TextEncoder();
-
-    const iv = crypto.getRandomValues(new Uint8Array(16)); // AES-GCM IV
-    const key = await crypto.subtle.importKey(
-      'raw',
-      decodeBase64ToArrayBuffer(derivedKey),
-      { name: 'AES-GCM' },
-      false, // Not extractable
-      ['encrypt', 'decrypt'] // Usages
-    );
-
-    const encryptedPrivateKey = await crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv },
-      key,
-      textEncoder.encode(privateKey)
-    );
-
-    const encryptedKeyBase64 = encodeArrayBufferToBase64(encryptedPrivateKey);
-    const initialisationVectorBase64 = encodeArrayBufferToBase64(iv);
-
-    return { encryptedKey: encryptedKeyBase64, iv: initialisationVectorBase64 };
-  } catch (err) {
-    console.log('err: ', err);
-    return { privateKey: '', derivedKey: '' };
+    return status === 200;
+  } catch (error) {
+    console.error('Error creating key:', error);
+    return false;
   }
 }
 
-async function decryptPrivateKey(
-  privateKey: string,
-  iv: string,
-  derivedKey: string
-) {
-  try {
-    const textDecoder = new TextDecoder();
-
-    const key = await crypto.subtle.importKey(
-      'raw',
-      decodeBase64ToArrayBuffer(derivedKey),
-      { name: 'AES-GCM' },
-      false, // Not extractable
-      ['encrypt', 'decrypt'] // Usages
-    );
-
-    const decryptedPrivateKey = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: decodeBase64ToArrayBuffer(iv) },
-      key,
-      decodeBase64ToArrayBuffer(privateKey)
-    );
-
-    return textDecoder.decode(decryptedPrivateKey);
-  } catch (err) {
-    console.log('err: ', err);
-    return '';
-  }
+/**
+ * Generates a PGP key pair for end-to-end encryption
+ */
+async function generatePGPKeyPair(
+  username: string,
+  passphrase: string
+): Promise<{ privateKey: string; publicKey: string }> {
+  return await openpgp.generateKey({
+    type: 'rsa',
+    rsaBits: 4096,
+    userIDs: [{ name: username }],
+    passphrase: passphrase,
+  });
 }
 
-function pbkdf2Async(password: string, salt: string): Promise<string> {
+/**
+ * Derives a key using PBKDF2 with a specific purpose
+ * This prevents key reuse across different contexts
+ */
+async function deriveKey(
+  password: string,
+  salt: string,
+  purpose: string
+): Promise<string> {
+  // Append purpose to salt to create domain separation
+  const purposeSalt = `${salt}:${purpose}`;
+
   return new Promise((resolve, reject) => {
     pbkdf2(
       password,
-      salt,
+      purposeSalt,
       PASSWORD_HASH_SETTINGS.iterations,
       PASSWORD_HASH_SETTINGS.keyLength,
       PASSWORD_HASH_SETTINGS.hashAlgorithm,
       (error: unknown, derivedKey: ArrayBuffer) => {
         if (error) {
-          reject(error);
+          reject(new Error('Key derivation failed'));
         } else {
           resolve(encodeArrayBufferToBase64(derivedKey));
         }
@@ -237,14 +322,98 @@ function pbkdf2Async(password: string, salt: string): Promise<string> {
   });
 }
 
-function encodeArrayBufferToBase64(input: ArrayBuffer) {
+/**
+ * Encrypts a private key using AES-GCM
+ * AES-GCM provides both confidentiality and authenticity
+ */
+async function encryptPrivateKey(
+  privateKey: string,
+  aesKey: string
+): Promise<EncryptedKeyDetails> {
+  try {
+    const textEncoder = new TextEncoder();
+
+    // Generate a random IV (initialization vector) for AES-GCM
+    const iv = crypto.getRandomValues(new Uint8Array(16));
+
+    // Import the AES key
+    const cryptoKey = await crypto.subtle.importKey(
+      'raw',
+      decodeBase64ToArrayBuffer(aesKey),
+      { name: 'AES-GCM' },
+      false,
+      ['encrypt', 'decrypt']
+    );
+
+    // Encrypt the private key
+    const encryptedData = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv },
+      cryptoKey,
+      textEncoder.encode(privateKey)
+    );
+
+    return {
+      encryptedKey: encodeArrayBufferToBase64(encryptedData),
+      iv: encodeArrayBufferToBase64(iv),
+    };
+  } catch (error) {
+    console.error('Encryption error:', error);
+    throw new Error('Failed to encrypt private key');
+  }
+}
+
+/**
+ * Decrypts a private key using AES-GCM
+ */
+async function decryptPrivateKey(
+  encryptedPrivateKey: string,
+  iv: string,
+  aesKey: string
+): Promise<string> {
+  try {
+    const textDecoder = new TextDecoder();
+
+    // Import the AES key
+    const cryptoKey = await crypto.subtle.importKey(
+      'raw',
+      decodeBase64ToArrayBuffer(aesKey),
+      { name: 'AES-GCM' },
+      false,
+      ['encrypt', 'decrypt']
+    );
+
+    // Decrypt the private key
+    const decryptedData = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: decodeBase64ToArrayBuffer(iv) },
+      cryptoKey,
+      decodeBase64ToArrayBuffer(encryptedPrivateKey)
+    );
+
+    return textDecoder.decode(decryptedData);
+  } catch (error) {
+    console.error('Decryption error:', error);
+    throw new Error('Failed to decrypt private key - incorrect password or corrupted data');
+  }
+}
+
+// ============================================================================
+// Encoding Utilities
+// ============================================================================
+
+/**
+ * Encodes an ArrayBuffer to a base64 string
+ */
+function encodeArrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(
-    Array.from(new Uint8Array(input))
-      .map((b) => String.fromCharCode(b))
+    Array.from(new Uint8Array(buffer))
+      .map((byte) => String.fromCharCode(byte))
       .join('')
   );
 }
 
-function decodeBase64ToArrayBuffer(input: string) {
-  return Uint8Array.from(atob(input), (c) => c.charCodeAt(0));
+/**
+ * Decodes a base64 string to a Uint8Array
+ */
+function decodeBase64ToArrayBuffer(base64: string): Uint8Array {
+  return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
 }

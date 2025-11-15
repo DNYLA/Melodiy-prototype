@@ -96,11 +96,15 @@ public sealed class AuthenticationController(IAuthenticationService authenticati
 
         if (string.IsNullOrWhiteSpace(refreshToken))
         {
+            // Still expire cookie even if token is missing
             ExpireCookie();
         }
         else
         {
+            // Remove refresh token from database
             await authenticationService.RemoveRefreshToken(refreshToken, user.Id);
+            // Expire the cookie
+            ExpireCookie();
         }
     }
 
@@ -137,7 +141,9 @@ public sealed class AuthenticationController(IAuthenticationService authenticati
     {
         var cookieOptions = new CookieOptions
         {
-            HttpOnly = true,
+            HttpOnly = true,          // Prevents JavaScript access (XSS protection)
+            Secure = true,            // Only send over HTTPS
+            SameSite = SameSiteMode.Strict,  // CSRF protection
             Expires = token.Expires
         };
 
@@ -149,6 +155,8 @@ public sealed class AuthenticationController(IAuthenticationService authenticati
         var cookieOptions = new CookieOptions
         {
             HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Strict,
             Expires = DateTime.UtcNow.AddDays(-1)
         };
 

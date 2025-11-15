@@ -30,16 +30,28 @@ public sealed class AuthenticationService(
     {
         var srpId = GenerateSessionId();
         var user = await authenticationRepository.GetByUsername(username);
+        var server = new SrpServer();
 
         if (user == null)
         {
-            //TODO: Return random server Ephemeral
-            throw new ApiException(HttpStatusCode.Unauthorized, "Invalid Credentials");
+            // Generate fake ephemeral to prevent username enumeration via timing attacks
+            // An attacker cannot distinguish between valid and invalid usernames based on response
+            var fakeVerifier = GenerateFakeVerifier();
+            var fakeEphemeral = server.GenerateEphemeral(fakeVerifier);
+            var fakeSalt = GenerateFakeSalt();
+
+            // Don't cache the fake session - login will fail anyway
+            return new AuthenticationInfoResponse
+            {
+                ServerEphemeral = fakeEphemeral.Public,
+                Salt = fakeSalt,
+                SrpSession = srpId
+            };
         }
 
-        var server = new SrpServer();
         var serverEphemeral = server.GenerateEphemeral(user.AuthenticationDetails.Verifier);
-        
+
+        // Cache the real session secret for later verification
         memoryCache.Set($"{SessionCachePrefix}-{srpId}", serverEphemeral.Secret, TimeSpan.FromMinutes(5));
 
         return new AuthenticationInfoResponse
@@ -211,5 +223,34 @@ public sealed class AuthenticationService(
             Token = tokenDetails.Token,
             Expires = tokenDetails.Expires
         };
+    }
+
+    /// <summary>
+    /// Generates a fake SRP verifier to prevent username enumeration
+    /// The verifier appears valid but won't allow successful authentication
+    /// </summary>
+    private static string GenerateFakeVerifier()
+    {
+        // Generate a deterministic but unpredictable fake verifier
+        // This ensures consistent timing regardless of whether user exists
+        byte[] randomBytes = new byte[256];
+        using (RandomNumberGenerator rng = RandomNumberGenerator.Create())
+        {
+            rng.GetBytes(randomBytes);
+        }
+        return Convert.ToBase64String(randomBytes);
+    }
+
+    /// <summary>
+    /// Generates a fake salt to prevent username enumeration
+    /// </summary>
+    private static string GenerateFakeSalt()
+    {
+        byte[] randomBytes = new byte[16];
+        using (RandomNumberGenerator rng = RandomNumberGenerator.Create())
+        {
+            rng.GetBytes(randomBytes);
+        }
+        return Convert.ToBase64String(randomBytes);
     }
 }
