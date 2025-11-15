@@ -7,13 +7,14 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.ValueGeneration;
 
 /// <summary>
-/// Generates random IDs with automatic retry on collision
+/// Generates random IDs with automatic retry on collision (like Tidal)
 /// Prevents duplicate key violations
+/// Range: 1000000 to 99999999 (7-8 digit IDs)
 /// </summary>
 public class CollisionRetryValueGenerator : ValueGenerator<int>
 {
-    private const int MinValue = 100_000;
-    private const int MaxValue = 99_999_999;
+    private const int MinValue = 1_000_000;      // 7 digits minimum
+    private const int MaxValue = 99_999_999;     // 8 digits maximum
     private const int MaxRetries = 10;
 
     public override bool GeneratesTemporaryValues => false;

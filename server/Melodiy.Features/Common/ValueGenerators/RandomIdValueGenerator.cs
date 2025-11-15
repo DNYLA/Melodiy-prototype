@@ -12,9 +12,9 @@ public class RandomIdValueGenerator : ValueGenerator<int>
     private static readonly Random _random = new();
     private static readonly object _lock = new();
 
-    // Generate IDs between 100,000 and 99,999,999 (6-8 digits)
-    private const int MinValue = 100_000;
-    private const int MaxValue = 99_999_999;
+    // Generate IDs between 1,000,000 and 99,999,999 (7-8 digits, like Tidal)
+    private const int MinValue = 1_000_000;      // 7 digits minimum
+    private const int MaxValue = 99_999_999;     // 8 digits maximum
 
     public override bool GeneratesTemporaryValues => false;
 
