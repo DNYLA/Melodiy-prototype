@@ -7,6 +7,7 @@
   "types": "dist/index.d.ts",
   "type": "module",
   "exports": {
+    ".": "./src/index.ts",
     "./components/*": "./src/components/*/index.ts",
     "./hooks": "./src/hooks/index.ts",
     "./providers": "./src/providers/index.ts",
@@ -14,7 +15,10 @@
     "./player": "./src/components/Player/index.tsx",
     "./profile": "./src/components/Profile/index.tsx",
     "./admin": "./src/components/Admin/index.tsx",
-    "./settings": "./src/components/Settings/index.ts"
+    "./settings": "./src/components/Settings/index.ts",
+    "./inputs": "./src/components/Inputs/index.ts",
+    "./cards": "./src/components/Cards/index.ts",
+    "./utils": "./src/utils/index.ts"
   },
   "scripts": {
     "dev": "vite",

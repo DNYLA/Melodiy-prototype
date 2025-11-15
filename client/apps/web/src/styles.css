@@ -21,12 +21,13 @@
 
 body {
   user-select: none;
-  background-color: #060606;
-  color: #e0e0e0;
+  background-color: var(--color-background, #060606);
+  color: var(--color-content, #e0e0e0);
   color-scheme: dark;
   height: 100%;
   font-family: 'Satoshi', sans-serif;
   font-style: normal;
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
 #root {
@@ -40,6 +41,7 @@ body {
 }
 
 @theme {
+  /* Default theme colors */
   --color-primary: #319795;
   --color-secondary: #4adad7;
   --color-accent: #111111;
@@ -47,6 +49,66 @@ body {
   --color-base: #222222;
   --color-base-accent: #898989;
   --color-content: #e0e0e0;
+  --color-content-secondary: #898989;
   --color-background: #060606;
   --color-modal: #202020;
+  --color-player-active: #333842;
+  --color-player-inactive: #202020;
+  --color-card-background: #222222;
+  --color-card-border: transparent;
+  --color-card-hover: #333842;
+
+  /* Effect variables */
+  --backdrop-blur: none;
+  --gradient-primary: none;
+  --gradient-secondary: none;
+  --glow-primary: none;
+  --glow-secondary: none;
+}
+
+/* Theme-specific utility classes */
+.glass-effect {
+  background: var(--color-base);
+  backdrop-filter: var(--backdrop-blur);
+  -webkit-backdrop-filter: var(--backdrop-blur);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.gradient-text {
+  background: var(--gradient-primary);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.gradient-border {
+  position: relative;
+  background: var(--color-base);
+  border-radius: 0.375rem;
+}
+
+.gradient-border::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--gradient-primary);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/* Theme-specific animations for vibrant theme */
+[data-theme='vibrant'] .hover-glow:hover {
+  box-shadow: var(--glow-primary);
+  transition: box-shadow 0.3s ease;
+}
+
+/* Glassmorphism for glass theme */
+[data-theme='glass'] .card,
+[data-theme='glass'] .modal,
+[data-theme='glass'] .player {
+  backdrop-filter: var(--backdrop-blur);
+  -webkit-backdrop-filter: var(--backdrop-blur);
 }

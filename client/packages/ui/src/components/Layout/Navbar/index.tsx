@@ -2,6 +2,7 @@ import { HomeIcon } from '@melodiy/icons';
 import { Link } from '@melodiy/router';
 import AuthSection from './AuthSection';
 import { SearchInput } from './SearchInput';
+import { ThemeToggle } from '../../ThemeSwitcher';
 
 function Navbar() {
   const navItems = [
@@ -20,7 +21,7 @@ function Navbar() {
   return (
     <div
       // style={{ width: `calc(100% - 20px )` }}
-      className="top-0 z-[100] flex h-[70px] w-full flex-row justify-between px-2 py-3 sticky bg-[#060606]"
+      className="top-0 z-[100] flex h-[70px] w-full flex-row justify-between px-2 py-3 sticky bg-background transition-colors"
     >
       <div className="flex flex-row items-center gap-x-3">
         {navItems.map((link) => (
@@ -41,7 +42,10 @@ function Navbar() {
         <SearchInput />
       </div>
 
-      <AuthSection />
+      <div className="flex flex-row items-center gap-x-3">
+        <ThemeToggle />
+        <AuthSection />
+      </div>
     </div>
   );
 }

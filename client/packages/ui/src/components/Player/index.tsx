@@ -75,8 +75,8 @@ function Player() {
   return (
     <div
       className={twMerge(
-        'w-full p-5 h-[80px] bg-[#333842] px-4 py-2 rounded-xl mt-2 duration-500',
-        !player.isPlaying && 'bg-[#202020]'
+        'w-full p-5 h-[80px] px-4 py-2 rounded-xl mt-2 duration-500 transition-colors player',
+        player.isPlaying ? 'bg-player-active' : 'bg-player-inactive'
       )}
     >
       <PlayerContent

@@ -31,7 +31,7 @@ function Sidebar({ children }: SidebarProps) {
 
             <div
               className={twMerge(
-                'rounded-lg border-[#202020] border h-[calc(100vh-100px)] ml-2 gap-y-5 overflow-auto',
+                'rounded-lg border-base-accent border h-[calc(100vh-100px)] ml-2 gap-y-5 overflow-auto transition-colors',
                 player.active && 'h-[calc(100vh-175px)]'
               )}
             >
