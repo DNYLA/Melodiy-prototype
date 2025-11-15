@@ -4,6 +4,7 @@ public enum SourceType
 {
     Local,
     Supabase,
+    Minio,
     Spotify,
     Youtube
 }

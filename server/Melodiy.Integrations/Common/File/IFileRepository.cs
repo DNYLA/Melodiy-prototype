@@ -10,6 +10,11 @@ public interface IFileRepository
 
     Task<string> GetUrl(string subPath, StorageBucket bucket);
 
+    /// <summary>
+    /// Gets a stream for reading a file (used for CDN/streaming)
+    /// </summary>
+    Task<Stream?> GetFileStream(string subPath, StorageBucket bucket);
+
     Task Initialise();
 
     SourceType GetSourceType();

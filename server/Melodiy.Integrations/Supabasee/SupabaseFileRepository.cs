@@ -140,4 +140,32 @@ public sealed class SupabaseFileRepository(Client client, IOptions<SupabaseSetti
     }
 
     public SourceType GetSourceType() => SourceType.Supabase;
+
+    public async Task<Stream?> GetFileStream(string subPath, StorageBucket bucket)
+    {
+        var bucketName = BucketName(bucket);
+
+        try
+        {
+            // Download file from Supabase into a memory stream
+            var bytes = await _client.Storage
+                .From(bucketName)
+                .Download(subPath);
+
+            if (bytes == null || bytes.Length == 0)
+            {
+                return null;
+            }
+
+            return new MemoryStream(bytes);
+        }
+        catch (SupabaseStorageException)
+        {
+            return null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
 }

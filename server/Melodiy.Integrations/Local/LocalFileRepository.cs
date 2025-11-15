@@ -118,4 +118,31 @@ public class LocalFileRepository(IHashService hashService, IHttpContextAccessor 
     }
 
     public SourceType GetSourceType() => SourceType.Local;
+
+    public async Task<Stream?> GetFileStream(string subPath, StorageBucket bucket)
+    {
+        var bucketPath = BucketPath(bucket);
+        var fullPath = Path.Join(bucketPath, subPath);
+
+        if (!File.Exists(fullPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            // Use FileStream with async support and proper buffering for streaming
+            return new FileStream(
+                fullPath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                bufferSize: 81920, // 80KB buffer for optimal streaming
+                useAsync: true);
+        }
+        catch
+        {
+            return null;
+        }
+    }
 }

@@ -5,6 +5,7 @@ namespace Melodiy.Integrations;
 using Melodiy.Integrations.Common.File;
 using Melodiy.Integrations.Common.Search;
 using Melodiy.Integrations.Common.Stream;
+using Melodiy.Integrations.Minio;
 using Melodiy.Integrations.Spotify;
 using Melodiy.Integrations.Supabasee;
 using Melodiy.Integrations.Youtube;
@@ -18,6 +19,12 @@ public static class DependencyInjection
 {
     public static IServiceCollection RegisterFileRepository(this IServiceCollection services, ConfigurationManager configuration)
     {
+        // Priority: MinIO > Supabase > Local
+        if (configuration.GetSection(MinioSettings.SectionName).GetChildren().Any())
+        {
+            return services.AddMinioFileRepository(configuration);
+        }
+
         if (configuration.GetSection(SupabaseSettings.SectionName).GetChildren().Any())
         {
             return services.AddSupabaseFileRepository(configuration);
