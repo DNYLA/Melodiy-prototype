@@ -1,4 +1,5 @@
 using Melodiy.Features;
+using Melodiy.Features.Common.Extensions;
 using Melodiy.Infrastructure.Extensions;
 using Melodiy.Integrations;
 using Melodiy.Web.Common.Middleware;
@@ -33,6 +34,7 @@ builder.Services.AddMemoryCache();
 
 //Custom Services
 builder.Services
+    .AddHashIdService()  // Add HashId encoding/decoding service
     .RegisterFileRepository(builder.Configuration)
     .RegisterSearchProvider(builder.Configuration)
     .RegisterStreamProvider(builder.Configuration)
