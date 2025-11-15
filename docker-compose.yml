@@ -1,8 +1,0 @@
-services:
-  melodiy:
-    image: ghcr.io/dnyla/melodiy:latest
-    ports:
-      - 5129:5129
-    volumes:
-      - ./server/Melodiy.Web/appsettings.production.json:/app/appsettings.json
-      - ./files:/usr/share/Melodiy
