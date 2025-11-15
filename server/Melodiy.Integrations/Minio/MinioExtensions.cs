@@ -41,18 +41,44 @@ public static class MinioExtensions
     }
 
     /// <summary>
-    /// Adds MinIO file repository with connection string from Aspire
+    /// Adds MinIO file repository with connection string from Aspire service discovery
+    /// Connection string format: scheme://endpoint or just endpoint:port
     /// </summary>
     public static IServiceCollection AddMinioFileRepositoryFromAspire(
         this IServiceCollection services,
-        string connectionName = "minio")
+        string connectionString)
     {
-        // Aspire will inject the connection string via environment variables
-        // Format: minio://accesskey:secretkey@host:port
+        // Parse Aspire-provided connection string
+        // Aspire typically provides: "minio:9000" or "localhost:9000" for MinIO endpoint
+        var endpoint = connectionString
+            .Replace("http://", "")
+            .Replace("https://", "")
+            .Replace("minio://", "");
 
-        services.AddMinio(connectionName);
+        // Create MinIO settings from Aspire connection
+        // Aspire AppHost sets these credentials in the container
+        var settings = new MinioSettings
+        {
+            Endpoint = endpoint,
+            AccessKey = "melodiy",      // Matches AppHost configuration
+            SecretKey = "melodiy123",   // Matches AppHost configuration
+            UseSSL = false,             // Internal Aspire communication uses HTTP
+            PublicEndpoint = $"http://{endpoint}" // Internal endpoint
+        };
+
+        services.AddSingleton(Options.Create(settings));
+
+        // Register MinIO client with parsed settings
+        services.AddMinio(configureClient => configureClient
+            .WithEndpoint(settings.Endpoint)
+            .WithCredentials(settings.AccessKey, settings.SecretKey)
+            .WithSSL(settings.UseSSL)
+            .Build());
+
+        // Register file repository
         services.AddScoped<IFileRepository, MinioFileRepository>();
 
+        // Add health check for MinIO
         services.AddHealthChecks()
             .AddCheck<MinioHealthCheck>("minio", tags: new[] { "ready", "storage" });
 

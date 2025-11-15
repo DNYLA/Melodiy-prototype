@@ -19,18 +19,34 @@ public static class DependencyInjection
 {
     public static IServiceCollection RegisterFileRepository(this IServiceCollection services, ConfigurationManager configuration)
     {
-        // Priority: MinIO > Supabase > Local
-        if (configuration.GetSection(MinioSettings.SectionName).GetChildren().Any())
-        {
-            return services.AddMinioFileRepository(configuration);
-        }
+        // Storage Priority:
+        // 1. Supabase (cloud storage) - if configured
+        // 2. MinIO (local S3-compatible storage) - DEFAULT
+        //    a. Aspire-managed (auto-detected via connection string)
+        //    b. Manually configured (via appsettings.json)
 
+        // Check for Supabase configuration (cloud storage option)
         if (configuration.GetSection(SupabaseSettings.SectionName).GetChildren().Any())
         {
             return services.AddSupabaseFileRepository(configuration);
         }
 
-        return services.AddDefaultFileProvider();
+        // Check if MinIO is available via Aspire service discovery (connection string injected automatically)
+        var aspireMinioConnection = configuration.GetConnectionString("minio");
+        if (!string.IsNullOrWhiteSpace(aspireMinioConnection))
+        {
+            return services.AddMinioFileRepositoryFromAspire(aspireMinioConnection);
+        }
+
+        // Check for manual MinIO configuration in appsettings.json
+        if (configuration.GetSection(MinioSettings.SectionName).GetChildren().Any())
+        {
+            return services.AddMinioFileRepository(configuration);
+        }
+
+        // Default to MinIO with default settings (localhost:9000)
+        // MinIO is the local storage solution - no legacy filesystem fallback
+        return services.AddDefaultMinioFileProvider();
     }
 
     public static IServiceCollection RegisterSearchProvider(this IServiceCollection services, ConfigurationManager configuration)
@@ -100,9 +116,31 @@ public static class DependencyInjection
         return services;
     }
 
-    private static IServiceCollection AddDefaultFileProvider(this IServiceCollection services)
+    private static IServiceCollection AddDefaultMinioFileProvider(this IServiceCollection services)
     {
-        services.AddScoped<IFileRepository, LocalFileRepository>();
+        // Default MinIO settings for local development
+        var defaultSettings = new MinioSettings
+        {
+            Endpoint = "localhost:9000",
+            AccessKey = "melodiy",
+            SecretKey = "melodiy123",
+            UseSSL = false,
+            PublicEndpoint = "http://localhost:9000"
+        };
+
+        services.AddSingleton(Options.Create(defaultSettings));
+
+        services.AddMinio(configureClient => configureClient
+            .WithEndpoint(defaultSettings.Endpoint)
+            .WithCredentials(defaultSettings.AccessKey, defaultSettings.SecretKey)
+            .WithSSL(defaultSettings.UseSSL)
+            .Build());
+
+        services.AddScoped<IFileRepository, MinioFileRepository>();
+
+        services.AddHealthChecks()
+            .AddCheck<MinioHealthCheck>("minio", tags: new[] { "ready", "storage" });
+
         return services;
     }
 
