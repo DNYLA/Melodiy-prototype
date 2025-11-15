@@ -132,42 +132,12 @@ public class ImprovedContentNetworkDeliveryController(
     {
         try
         {
-            // Try to get from IFileRepository (supports multiple backends)
-            // This is a placeholder - you'll need to add GetFileStream to IFileRepository interface
-            return await GetFileStreamFromDisk(fileName, cancellationToken);
+            // Use injected IFileRepository - works with Local, MinIO, or Supabase!
+            return await _fileRepository.GetFileStream(fileName, bucket);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error loading file stream: {FileName}", fileName);
-            return null;
-        }
-    }
-
-    private static async Task<Stream?> GetFileStreamFromDisk(string fileName, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var filePath = Path.Join(
-                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-                "Melodiy",
-                fileName);
-
-            if (!File.Exists(filePath))
-            {
-                return null;
-            }
-
-            // Use FileStream with async support and proper buffering
-            return new FileStream(
-                filePath,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.Read,
-                bufferSize: 81920, // 80KB buffer for optimal streaming
-                useAsync: true);
-        }
-        catch
-        {
             return null;
         }
     }
