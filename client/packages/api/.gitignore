@@ -1,0 +1,9 @@
+# Orval generated code
+src/generated/
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.tsbuildinfo

@@ -49,6 +49,14 @@ builder.Services
 
 var app = builder.Build();
 
+// Enable Swagger in all environments (useful for Orval code generation)
+app.UseSwagger();
+app.UseSwaggerUI(c =>
+{
+    c.SwaggerEndpoint("/swagger/v1/swagger.json", "Melodiy API V1");
+    c.RoutePrefix = "swagger"; // Access at: /swagger
+});
+
 app.UseCors(myAllowSpecificOrigins);
 app.UseHttpsRedirection();
 app.UseAuthentication();
