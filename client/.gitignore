@@ -1,0 +1,27 @@
+# dependencies
+node_modules/
+.pnp.cjs
+.pnp.loader.mjs
+
+# pnpm store (if you use local store)
+.pnpm-store/
+
+# logs
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# environment
+.env
+.env.*.local
+
+# build outputs
+dist/
+build/
+
+# editor junk
+.DS_Store
+*.swp
+.idea/
+.vscode/
