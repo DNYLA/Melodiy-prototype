@@ -8,14 +8,14 @@
   "author": "",
   "license": "ISC",
   "devDependencies": {
-    "@types/bcryptjs": "^2.4.6",
+    "@types/bcryptjs": "^3.0.0",
     "@types/node": "^22.10.6",
     "typescript": "~5.8.2"
   },
   "dependencies": {
     "@melodiy/types": "workspace:*",
     "axios": "^1.8.2",
-    "bcryptjs": "^2.4.3",
+    "bcryptjs": "^3.0.3",
     "browser-crypto": "^2.1.0",
     "openpgp": "^6.0.1",
     "secure-remote-password": "https://github.com/LinusU/secure-remote-password.git#73e5f732b6ca0cdbdc19da1a0c5f48cdbad2cbf0"
