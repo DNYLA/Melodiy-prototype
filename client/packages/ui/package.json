@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@headlessui/react": "^2.2.0",
-    "@hookform/resolvers": "^3.9.1",
+    "@hookform/resolvers": "^5.2.2",
     "@melodiy/api": "workspace:*",
     "@melodiy/icons": "workspace:*",
     "@melodiy/router": "workspace:*",
