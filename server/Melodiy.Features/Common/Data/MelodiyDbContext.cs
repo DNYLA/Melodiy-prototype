@@ -8,11 +8,11 @@ using Microsoft.EntityFrameworkCore;
 
 public class MelodiyDbContext(DbContextOptions<MelodiyDbContext> options) : DbContext(options)
 {
-    public DbSet<User> Users => Set<User>();
+    public DbSet<User> Users { get; set; }
+
+    public DbSet<AuthenticationDetails> AuthenticationDetails { get; set; }
     
-    public DbSet<AuthenticationDetails> AuthenticationDetails => Set<AuthenticationDetails>();
-    
-    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<RefreshToken> RefreshTokens { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

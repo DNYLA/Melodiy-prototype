@@ -16,13 +16,15 @@ public class User : BaseEntity
     [MaxLength(50)]
     public string Username { get; init; } = string.Empty;
 
+    [MaxLength(200)]
+    public required string Salt { get; init; }
+
     [MaxLength(500)]
     public string? Avatar { get; set; }
 
-    public UserRole Role { get; set; } = UserRole.User;
+    public UserRole Role { get; set; } = UserRole.Default;
 
-    // Navigation properties
     public ICollection<RefreshToken> RefreshTokens { get; set; } = [];
 
-    public AuthenticationDetails? AuthenticationDetails { get; set; }
+    public AuthenticationDetails AuthenticationDetails { get; set; } = null!;
 }
