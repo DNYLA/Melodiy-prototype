@@ -7,7 +7,7 @@
   </PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Include="SpotifyAPI.Web" Version="7.2.1" />
+		<PackageReference Include="SpotifyAPI.Web" Version="7.4.2" />
 		<PackageReference Include="Swashbuckle.AspNetCore" Version="7.2.0" />
 		<PackageReference Include="supabase-csharp" Version="0.16.2" />
 		<PackageReference Include="YoutubeExplode" Version="6.5.4" />
